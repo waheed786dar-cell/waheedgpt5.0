@@ -1,0 +1,11 @@
+{
+  "name": "waheedgpt5.0",
+  "version": "5.0.0",
+  "description": "WaheedGPT 5.0 Android App",
+  "scripts": {
+    "start": "npx serve ."
+  },
+  "keywords": ["android", "webview", "html", "app"],
+  "author": "Waheed",
+  "license": "MIT"
+}

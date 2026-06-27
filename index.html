@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#06060e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="WaheedGPT v4">
+<title>WaheedGPT Ultra v4</title>
+
+<!-- PWA Manifest inline -->
+<link rel="manifest" href="data:application/json,{
+  %22name%22:%22WaheedGPT Ultra v4%22,
+  %22short_name%22:%22WaheedGPT%22,
+  %22start_url%22:%22.%22,
+  %22display%22:%22standalone%22,
+  %22background_color%22:%22%2306060e%22,
+  %22theme_color%22:%22%237c6af7%22,
+  %22icons%22:[{%22src%22:%22data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧠</text></svg>%22,%22sizes%22:%22any%22,%22type%22:%22image/svg+xml%22}]
+}">
+
+<!-- Libs -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.6/marked.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mermaid/10.6.1/mermaid.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- COMMAND PALETTE -->
+<div class="cmd-overlay" id="cmdOverlay" onclick="closeCmd()">
+  <div class="cmd-box" onclick="event.stopPropagation()">
+    <div class="cmd-search">
+      <span class="cmd-icon">⌘</span>
+      <input id="cmdInput" placeholder="Type a command or search..." autocomplete="off"
+        oninput="filterCmd(this.value)" onkeydown="cmdNav(event)">
+      <span class="cmd-esc" onclick="closeCmd()">ESC</span>
+    </div>
+    <div class="cmd-list" id="cmdList"></div>
+  </div>
+</div>
+
+<!-- CLARIFICATION POPUP -->
+<div class="clarify-overlay" id="clarifyOverlay">
+  <div class="clarify-card" id="clarifyCard">
+    <div class="clarify-header">
+      <span class="clarify-icon">🤔</span>
+      <span class="clarify-title">Let me clarify first</span>
+    </div>
+    <div class="clarify-question" id="clarifyQ"></div>
+    <div class="clarify-options" id="clarifyOpts"></div>
+    <button class="clarify-skip" onclick="skipClarify()">Skip — answer directly</button>
+  </div>
+</div>
+
+<!-- CONTEXT MENU -->
+<div class="ctx-menu" id="ctxMenu">
+  <button onclick="ctxAction('explain')">💡 Explain this</button>
+  <button onclick="ctxAction('fix')">🔧 Fix / Improve</button>
+  <button onclick="ctxAction('translate')">🌍 Translate</button>
+  <button onclick="ctxAction('summarize')">📝 Summarize</button>
+  <button onclick="ctxAction('code')">💻 Convert to code</button>
+  <button onclick="ctxAction('expand')">📖 Expand</button>
+</div>
+
+<!-- ARTIFACT PANEL -->
+<div class="artifact-panel" id="artifactPanel">
+  <div class="artifact-header">
+    <div class="artifact-tabs" id="artifactTabs"></div>
+    <div class="artifact-acts">
+      <button onclick="artifactFullscreen()" title="Fullscreen">⛶</button>
+      <button onclick="artifactNewTab()" title="Open in new tab">↗</button>
+      <button onclick="closeArtifact()" title="Close">✕</button>
+    </div>
+  </div>
+  <div class="artifact-toolbar" id="artifactToolbar"></div>
+  <div class="artifact-body" id="artifactBody"></div>
+</div>
+
+<!-- ARTIFACT FULLSCREEN -->
+<div class="artifact-fs" id="artifactFs">
+  <div class="artifact-fs-bar">
+    <span id="artifactFsTitle">Preview</span>
+    <button onclick="exitFullscreen()">✕ Exit</button>
+  </div>
+  <div class="artifact-fs-body" id="artifactFsBody"></div>
+</div>
+
+<!-- MAIN APP -->
+<div class="app" id="appRoot">
+
+  <!-- SIDEBAR OVERLAY (mobile) -->
+  <div class="sb-ov" id="sbOv" onclick="closeMobSb()"></div>
+
+  <!-- ════ SIDEBAR ════ -->
+  <aside class="sb" id="sb">
+    <div class="sb-logo">
+      <div class="sb-logo-icon">🧠</div>
+      <div class="sb-logo-text-wrap">
+        <span class="sb-logo-text">WaheedGPT</span>
+        <span class="sb-logo-ver">Ultra v4</span>
+      </div>
+      <button class="sb-collapse" onclick="toggleSb()" title="Collapse">‹</button>
+    </div>
+
+    <button class="sb-new" onclick="newChat()">
+      <span class="sb-new-icon">✏️</span>
+      <span class="sb-new-txt">New Chat</span>
+      <span class="sb-new-key">⌘K</span>
+    </button>
+
+    <!-- Search chats -->
+    <div class="sb-search">
+      <input id="sbSearch" placeholder="🔍 Search chats..." oninput="searchChats(this.value)">
+    </div>
+
+    <!-- Pinned -->
+    <div class="sb-section" id="pinnedSection" style="display:none">
+      <div class="sb-sec-hdr">📌 Pinned</div>
+      <div class="sb-list" id="pinnedList"></div>
+    </div>
+
+    <!-- Recent -->
+    <div class="sb-sec-hdr" style="padding:8px 14px 3px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1.2px;color:var(--text3)">Recent</div>
+    <div class="sb-list" id="sbList"></div>
+
+    <div class="sb-foot">
+      <button class="sb-btn" onclick="openM('memModal')">🧬 <span>Memory</span></button>
+      <button class="sb-btn" onclick="openM('analyticsModal')">📊 <span>Analytics</span></button>
+      <button class="sb-btn" onclick="showExportMenu()">💾 <span>Export</span></button>
+      <button class="sb-btn" onclick="openM('settingsModal')">⚙️ <span>Settings</span></button>
+      <button class="sb-btn" onclick="installPWA()" id="pwaBtn" style="display:none">📲 <span>Install App</span></button>
+    </div>
+  </aside>
+
+  <!-- ════ MAIN ════ -->
+  <main class="main">
+
+    <!-- HEADER -->
+    <header class="hdr">
+      <button class="hdr-menu" onclick="toggleSb()" title="Toggle sidebar">☰</button>
+
+      <div class="hdr-model" onclick="openM('modelModal')">
+        <span class="hdr-dot"></span>
+        <span id="modelLabel">owl-alpha</span>
+        <span class="hdr-caret">▾</span>
+      </div>
+
+      <div class="think-level-pill" onclick="cycleThinkLevel()" id="thinkPill" title="Click to change thinking level">
+        <span id="thinkIcon">⚡</span>
+        <span id="thinkLabel">Flash</span>
+      </div>
+
+      <!-- Token budget display -->
+      <div class="token-budget" id="tokenBudgetBar" title="Token budget">
+        <div class="tb-label">Budget</div>
+        <div class="tb-track"><div class="tb-fill" id="tbFill"></div></div>
+        <div class="tb-val" id="tbVal">–</div>
+      </div>
+
+      <div class="hdr-acts">
+        <button class="hdr-btn" id="btnWebHdr" onclick="togWeb()" title="Web Search">🌐</button>
+        <button class="hdr-btn" onclick="openM('imgModal')" title="Image Gen">🎨</button>
+        <button class="hdr-btn" onclick="openCmd()" title="Command Palette ⌘P">⌘</button>
+        <button class="hdr-btn" onclick="clearChat()" title="Clear chat">🗑️</button>
+      </div>
+    </header>
+
+    <!-- STATS BAR -->
+    <div class="stats-bar" id="statsBar">
+      <div class="stat"><span class="stat-icon">💬</span><b id="sMsgs">0</b> msgs</div>
+      <div class="stat"><span class="stat-icon">🧠</span><b id="sMem">0</b> facts</div>
+      <div class="stat"><span class="stat-icon">⚡</span><b id="sModel">owl-alpha</b></div>
+      <div class="stat"><span class="stat-icon">🌡️</span><b id="sTemp">0.7</b></div>
+      <div class="stat"><span class="stat-icon">🔤</span><b id="sTokens">~0</b> tok</div>
+      <div class="stat"><span class="stat-icon">🕐</span><b id="sClock" class="stat-live">--:--</b></div>
+      <div class="stat" id="webStatEl" style="display:none"><span class="stat-icon">🌐</span><b class="web-on">Web ON</b></div>
+    </div>
+
+    <!-- CHAT AREA -->
+    <div class="chat" id="chatArea" oncontextmenu="onCtxMenu(event)" ondrop="onDrop(event)" ondragover="event.preventDefault()">
+      <div class="chat-wrap" id="chatWrap">
+
+        <!-- WELCOME -->
+        <div class="welcome" id="welcomeEl">
+          <div class="w-brain">🧠</div>
+          <h1 class="w-title">WaheedGPT <span>Ultra v4</span></h1>
+          <p class="w-sub">Hyper-intelligent AI with 5-level Deep Thinking, Web Search, Memory, Code Studio & more</p>
+          <div class="w-think-badges">
+            <span class="wtb flash">⚡ Flash</span>
+            <span class="wtb think">💭 Think</span>
+            <span class="wtb deep">🧠 Deep</span>
+            <span class="wtb ultra">🔮 Ultra</span>
+            <span class="wtb god">👁️ God Mode</span>
+          </div>
+          <div class="w-chips" id="wChips"></div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- INPUT AREA -->
+    <div class="inp-area" id="inpArea">
+      <div class="inp-wrap">
+
+        <!-- Drag drop hint -->
+        <div class="drop-hint" id="dropHint">📁 Drop files here</div>
+
+        <!-- File previews -->
+        <div class="file-previews" id="filePrev"></div>
+
+        <!-- Slash command dropdown -->
+        <div class="slash-menu" id="slashMenu" style="display:none"></div>
+
+        <!-- Autocomplete suggestion -->
+        <div class="autocomplete-bar" id="autocompleteBar" style="display:none">
+          <span id="autocompleteText"></span>
+          <kbd>Tab</kbd> to accept
+        </div>
+
+        <!-- Toolbar -->
+        <div class="toolbar" id="toolbar">
+          <button class="tbtn" onclick="trigFile()" title="Attach file">📎</button>
+          <button class="tbtn" id="btnVoice" onclick="togVoice()" title="Voice input">🎙️</button>
+          <button class="tbtn" id="btnTTS" onclick="togTTS()" title="Text to speech">🔊</button>
+          <button class="tbtn" id="btnCodeMode" onclick="togCodeMode()" title="Code mode">💻</button>
+          <button class="tbtn" id="btnWebTb" onclick="togWeb()" title="Web search">🌐</button>
+          <button class="tbtn" onclick="openM('imgModal')" title="Image gen">🎨</button>
+          <div class="tbtn-sep"></div>
+          <button class="tbtn tbtn-persona" onclick="openM('personaModal')" id="personaBtn" title="Change persona">🤖</button>
+        </div>
+
+        <!-- Input box -->
+        <div class="inp-box" id="inpBox">
+          <textarea id="userInput"
+            placeholder="Message WaheedGPT… (/ for commands)"
+            rows="1"
+            onkeydown="onKey(event)"
+            oninput="onInput(this)"
+            onpaste="onPaste(event)"></textarea>
+          <input type="file" id="fileInp" style="display:none" multiple
+            accept="image/*,.pdf,.txt,.md,.js,.ts,.py,.html,.css,.json,.csv,.xml,.yaml,.yml,.sh,.cpp,.c,.java,.go,.rs,.rb,.php"
+            onchange="onFile(event)">
+          <div class="inp-btns">
+            <button class="send-btn" id="sendBtn" onclick="send()" title="Send (Enter)">
+              <span id="sendIcon">➤</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="inp-foot">
+          <span>⚡ ~<span id="tokCount">0</span> tokens</span>
+          <span class="inp-foot-right">Enter = send &nbsp;•&nbsp; Shift+Enter = newline &nbsp;•&nbsp; / = commands</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- BOTTOM NAV (mobile) -->
+    <nav class="bnav" id="bnav">
+      <button class="bnav-item on" onclick="bnSwitch(this)" data-target="chat">
+        <span class="bni">💬</span><span>Chat</span>
+      </button>
+      <button class="bnav-item" onclick="openM('imgModal');bnSwitch(this)" data-target="img">
+        <span class="bni">🎨</span><span>Image</span>
+      </button>
+      <button class="bnav-item bnav-center" onclick="newChat();bnSwitch(this)" data-target="new">
+        <span class="bni">✏️</span><span>New</span>
+      </button>
+      <button class="bnav-item" onclick="openM('memModal');bnSwitch(this)" data-target="mem">
+        <span class="bni">🧬</span><span>Memory</span>
+      </button>
+      <button class="bnav-item" onclick="openM('settingsModal');bnSwitch(this)" data-target="set">
+        <span class="bni">⚙️</span><span>Settings</span>
+      </button>
+    </nav>
+
+  </main>
+</div>
+
+<!-- ════════════ MODALS ════════════ -->
+
+<!-- SETTINGS -->
+<div class="overlay" id="settingsModal">
+ <div class="modal modal-lg">
+  <div class="mhdr"><h2>⚙️ Settings</h2><button class="mclose" onclick="closeM('settingsModal')">✕</button></div>
+  <div class="mbody">
+   <div class="settings-tabs">
+    <button class="stab on" onclick="switchStab(this,'general')">General</button>
+    <button class="stab" onclick="switchStab(this,'ai')">AI</button>
+    <button class="stab" onclick="switchStab(this,'search')">Search</button>
+    <button class="stab" onclick="switchStab(this,'advanced')">Advanced</button>
+   </div>
+
+   <!-- General -->
+   <div class="stab-content on" id="stab-general">
+    <div class="mgroup">
+     <label class="mlabel">🔑 OpenRouter API Key</label>
+     <div style="display:flex;gap:8px">
+      <input type="password" class="minput" id="cfgKey" placeholder="sk-or-v1-..." oninput="saveCfg()">
+      <button onclick="testKey()" class="btn-test">Test</button>
+     </div>
+     <p class="mhint">Get free key at <a href="https://openrouter.ai" target="_blank" style="color:var(--accent2)">openrouter.ai</a></p>
+    </div>
+    <div class="mgroup">
+     <label class="mlabel">📏 Max Tokens (override)</label>
+     <div style="display:flex;gap:10px;align-items:center">
+      <input type="range" class="minput range" id="cfgMaxTok" min="512" max="32768" step="512" value="24576"
+        oninput="document.getElementById('maxTokLbl').textContent=this.value;saveCfg()">
+      <span id="maxTokLbl" style="color:var(--accent2);font-weight:700;min-width:50px">4096</span>
+     </div>
+    </div>
+    <div class="mgroup">
+     <label class="mlabel">🌡️ Temperature</label>
+     <div style="display:flex;gap:10px;align-items:center">
+      <input type="range" class="minput range" id="cfgTemp" min="0" max="2" step="0.05" value="0.7"
+        oninput="document.getElementById('tempLbl').textContent=parseFloat(this.value).toFixed(2);saveCfg()">
+      <span id="tempLbl" style="color:var(--accent2);font-weight:700;min-width:35px">0.70</span>
+     </div>
+    </div>
+    <div class="mgroup">
+     <label class="mlabel">💬 Custom System Prompt</label>
+     <textarea class="minput" id="cfgSys" rows="3" placeholder="Additional instructions for AI..." oninput="saveCfg()" style="resize:vertical"></textarea>
+    </div>
+   </div>
+
+   <!-- AI -->
+   <div class="stab-content" id="stab-ai">
+    <div class="mgroup">
+     <label class="mlabel">🧠 Auto Memory</label>
+     <div class="mrow"><span>Extract facts from conversations</span><label class="tog"><input type="checkbox" id="cfgMem" checked onchange="saveCfg()"><span class="tog-s"></span></label></div>
+    </div>
+    <div class="mgroup">
+     <label class="mlabel">🌊 Response Streaming</label>
+     <div class="mrow"><span>Stream tokens in real-time</span><label class="tog"><input type="checkbox" id="cfgStream" checked onchange="saveCfg()"><span class="tog-s"></span></label></div>
+    </div>
+    <div class="mgroup">
+     <label class="mlabel">🤔 AI Clarification Questions</label>
+     <div class="mrow"><span>Ask before answering ambiguous queries</span><label class="tog"><input type="checkbox" id="cfgClarify" checked onchange="saveCfg()"><span class="tog-s"></span></label></div>
+    </div>
+    <div class="mgroup">
+     <label class="mlabel">🔊 Auto TTS</label>
+     <div class="mrow"><span>Speak AI responses automatically</span><label class="tog"><input type="checkbox" id="cfgAutoTTS" onchange="saveCfg()"><span class="tog-s"></span></label></div>
+    </div>
+    <div class="mgroup">
+     <label class="mlabel">📝 Show Timestamps</label>
+     <div class="mrow"><span>Show time on messages</span><label class="tog"><input type="checkbox" id="cfgTime" checked onchange="saveCfg()"><span class="tog-s"></span></label></div>
+    </div>
+   </div>
+
+   <!-- Search -->
+   <div class="stab-content" id="stab-search">
+    <p class="mhint" style="margin-bottom:14px">All web search providers are <b style="color:var(--success)">FREE</b> — no API key needed. They chain automatically.</p>
+    <div class="mgroup">
+     <label class="mlabel">🌐 Web Search Chain</label>
+     <div class="search-chain">
+      <div class="sc-item"><span class="sc-num">1</span><span class="sc-name">DuckDuckGo Instant API</span><span class="sc-tag free">Free • No Key</span></div>
+      <div class="sc-arr">↓ fallback</div>
+      <div class="sc-item"><span class="sc-num">2</span><span class="sc-name">Brave Search API</span><span class="sc-tag free">Free • No Key</span></div>
+      <div class="sc-arr">↓ fallback</div>
+      <div class="sc-item"><span class="sc-num">3</span><span class="sc-name">Jina.ai Reader</span><span class="sc-tag free">Free • No Key</span></div>
+      <div class="sc-arr">↓ fallback</div>
+      <div class="sc-item"><span class="sc-num">4</span><span class="sc-name">Wikipedia API</span><span class="sc-tag free">Free • No Key</span></div>
+     </div>
+    </div>
+    <div class="mgroup" style="margin-top:14px">
+     <div class="mrow"><span>🌐 Always Web Search</span><label class="tog"><input type="checkbox" id="cfgAlwaysWeb" onchange="saveCfg()"><span class="tog-s"></span></label></div>
+    </div>
+   </div>
+
+   <!-- Advanced -->
+   <div class="stab-content" id="stab-advanced">
+    <div class="mgroup">
+     <label class="mlabel">🧠 Context Window</label>
+     <select class="minput" id="cfgCtxLen" onchange="saveCfg()">
+      <option value="10">Last 10 messages</option>
+      <option value="20" selected>Last 20 messages</option>
+      <option value="50">Last 50 messages</option>
+      <option value="100">Last 100 messages (slow)</option>
+      <option value="999">All messages</option>
+     </select>
+    </div>
+    <div class="mgroup">
+     <label class="mlabel">💾 Storage</label>
+     <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button onclick="exportChats()" class="btn-action">💾 Export JSON</button>
+      <button onclick="exportMD()" class="btn-action">📝 Export MD</button>
+      <button onclick="printChat()" class="btn-action">🖨️ Print</button>
+      <button onclick="importChats()" class="btn-action">📂 Import</button>
+      <button onclick="nukeClear()" class="btn-action btn-danger">🗑️ Clear All</button>
+     </div>
+    </div>
+   </div>
+
+  </div>
+ </div>
+</div>
+
+<!-- MODEL PICKER -->
+<div class="overlay" id="modelModal">
+ <div class="modal">
+  <div class="mhdr"><h2>🤖 Select Model</h2><button class="mclose" onclick="closeM('modelModal')">✕</button></div>
+  <div class="mbody" id="modelList"></div>
+ </div>
+</div>
+
+<!-- PERSONA -->
+<div class="overlay" id="personaModal">
+ <div class="modal">
+  <div class="mhdr"><h2>🎭 AI Persona</h2><button class="mclose" onclick="closeM('personaModal')">✕</button></div>
+  <div class="mbody">
+   <div class="persona-grid" id="personaGrid"></div>
+  </div>
+ </div>
+</div>
+
+<!-- IMAGE GEN -->
+<div class="overlay" id="imgModal">
+ <div class="modal modal-lg">
+  <div class="mhdr"><h2>🎨 AI Image Studio</h2><button class="mclose" onclick="closeM('imgModal')">✕</button></div>
+  <div class="mbody">
+   <div class="img-providers" id="imgProviders"></div>
+   <div class="mgroup">
+    <label class="mlabel">✏️ Prompt</label>
+    <textarea class="minput" id="imgPrompt" rows="3" placeholder="Describe your image in detail..."></textarea>
+    <div class="prompt-chips" id="promptChips"></div>
+   </div>
+   <div class="mgroup">
+    <label class="mlabel">🚫 Negative Prompt</label>
+    <input class="minput" id="imgNeg" placeholder="blurry, watermark, low quality...">
+   </div>
+   <div class="img-grid-opts">
+    <div><label class="mlabel">Width</label>
+     <select class="minput" id="imgW"><option>512</option><option>768</option><option selected>1024</option><option>1280</option><option>1536</option></select></div>
+    <div><label class="mlabel">Height</label>
+     <select class="minput" id="imgH"><option>512</option><option>768</option><option selected>1024</option><option>1280</option><option>1536</option></select></div>
+    <div><label class="mlabel">Seed</label>
+     <input class="minput" id="imgSeed" type="number" placeholder="Auto"></div>
+    <div><label class="mlabel">Enhance</label>
+     <select class="minput" id="imgEnhance"><option value="true">✅ Yes</option><option value="false">❌ No</option></select></div>
+   </div>
+   <button class="btn-gen-img" onclick="genImg()">🎨 Generate Image</button>
+   <div class="img-prog" id="imgProg" style="display:none">
+    <div class="img-prog-bg"><div class="img-prog-fill" id="imgProgFill"></div></div>
+    <div class="img-prog-txt" id="imgProgTxt">Preparing...</div>
+   </div>
+   <div id="imgResult"></div>
+   <div id="imgHistWrap"></div>
+  </div>
+ </div>
+</div>
+
+<!-- MEMORY -->
+<div class="overlay" id="memModal">
+ <div class="modal">
+  <div class="mhdr"><h2>🧬 AI Memory</h2><button class="mclose" onclick="closeM('memModal')">✕</button></div>
+  <div class="mbody">
+   <p class="mhint">WaheedGPT remembers facts about you across all chats.</p>
+   <div id="memList"></div>
+   <div class="mgroup" style="margin-top:14px">
+    <label class="mlabel">Add Fact</label>
+    <div style="display:flex;gap:8px">
+     <input class="minput" id="memInp" placeholder="e.g. I am a Python developer from Lahore">
+     <button onclick="addMem()" class="btn-primary">Add</button>
+    </div>
+   </div>
+   <button onclick="clearMem()" class="btn-danger-full">🗑️ Clear All Memory</button>
+  </div>
+ </div>
+</div>
+
+<!-- ANALYTICS -->
+<div class="overlay" id="analyticsModal">
+ <div class="modal modal-lg">
+  <div class="mhdr"><h2>📊 Analytics</h2><button class="mclose" onclick="closeM('analyticsModal')">✕</button></div>
+  <div class="mbody" id="analyticsBody"></div>
+ </div>
+</div>
+
+<!-- TRANSLATE -->
+<div class="overlay" id="transModal">
+ <div class="modal">
+  <div class="mhdr"><h2>🌍 Translate</h2><button class="mclose" onclick="closeM('transModal')">✕</button></div>
+  <div class="mbody">
+   <div class="mgroup">
+    <label class="mlabel">Target Language</label>
+    <select class="minput" id="transLang">
+     <option>Urdu</option><option>Roman Urdu</option><option>Hindi</option>
+     <option>Arabic</option><option>French</option><option>Spanish</option>
+     <option>German</option><option>Chinese</option><option>Japanese</option>
+     <option>Turkish</option><option>Persian</option>
+    </select>
+   </div>
+   <div class="mgroup">
+    <label class="mlabel">Text</label>
+    <textarea class="minput" id="transText" rows="4" placeholder="Enter text..."></textarea>
+   </div>
+   <button onclick="doTranslate()" class="btn-primary" style="width:100%">🌍 Translate</button>
+  </div>
+ </div>
+</div>
+
+<!-- TOASTS -->
+<div class="toasts" id="toasts"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
